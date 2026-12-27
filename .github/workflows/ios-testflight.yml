@@ -1,0 +1,118 @@
+# Last Hold (Godot) -> TestFlight. Oyunun kodu bu depoda DEĞİL, gizli depodan okunur.
+# Gerekli Secrets (Settings > Secrets and variables > Actions):
+#   OYUN_TOKEN           yavuzscvk-source/last-hold için salt-okuma (Contents: Read) fine-grained token
+#   APPSTORE_KEY_ID, APPSTORE_ISSUER_ID, APPSTORE_P8   App Store Connect API anahtarı (yetkisi Admin)
+#   APPLE_TEAM_ID        Apple Developer Team ID (10 karakter)
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      makine:
+        description: Mac makinesi (biri doluysa diğerini seç)
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-26-intel]
+
+env:
+  GODOT: 4.8-stable
+  GODOT_KLASOR: 4.8.stable
+  PAKET: com.yavuzscvk.lasthold
+
+jobs:
+  testflight:
+    runs-on: ${{ inputs.makine }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Oyun kodunu gizli depodan al
+        uses: actions/checkout@v4
+        with:
+          repository: yavuzscvk-source/last-hold
+          ref: main
+          token: ${{ secrets.OYUN_TOKEN }}
+          persist-credentials: false
+
+      - name: Xcode sürümü
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app || true
+          xcodebuild -version
+
+      - name: Godot ve iOS şablonu
+        run: |
+          U=https://github.com/godotengine/godot/releases/download/$GODOT
+          curl -fsSL -o "$RUNNER_TEMP/g.zip" "$U/Godot_v${GODOT}_macos.universal.zip"
+          unzip -q "$RUNNER_TEMP/g.zip" -d "$RUNNER_TEMP"
+          curl -fsSL -o "$RUNNER_TEMP/t.tpz" "$U/Godot_v${GODOT}_export_templates.tpz"
+          T="$HOME/Library/Application Support/Godot/export_templates/$GODOT_KLASOR"
+          mkdir -p "$T"
+          unzip -q -j "$RUNNER_TEMP/t.tpz" templates/ios.zip templates/version.txt -d "$T"
+          rm "$RUNNER_TEMP/t.tpz" "$RUNNER_TEMP/g.zip"
+          "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" --version
+
+      - name: Testler ve iPhone projesi
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          G="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+          sed -i '' -e "s/TEAMID0000/$TEAM_ID/" -e "s#^application/version=.*#application/version=\"${{ github.run_number }}\"#" export_presets.cfg
+          "$G" --headless --path . --import
+          "$G" --headless --path . -s tests/run_tests.gd
+          mkdir -p build
+          "$G" --headless --path . --export-release iOS build/LastHold.ipa
+          test -d build/LastHold.xcodeproj
+
+      # İmzasız arşivlenir; mağaza imzası yükleme adımında atılır (her derlemede yeni sertifika açılmasın)
+      - name: Derle (archive)
+        run: |
+          xcodebuild archive -project build/LastHold.xcodeproj -scheme LastHold -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" CODE_SIGNING_ALLOWED=NO -quiet
+
+      - name: TestFlight'a yükle
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPSTORE_P8: ${{ secrets.APPSTORE_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"; printf '%s' "$APPSTORE_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+
+      - name: Anahtarı sil
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+  hazir:
+    needs: testflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Apple'ın işlemesini bekle
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          P8: ${{ secrets.APPSTORE_P8 }}
+          DERLEME: ${{ github.run_number }}
+          BEKLE_DK: "70"
+        run: node .github/scripts/durum.mjs

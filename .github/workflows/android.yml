@@ -1,0 +1,82 @@
+# Last Hold (Godot) -> Android APK + sanal telefonda deneme. Oyunun kodu bu depoda DEĞİL, gizli depodan okunur (OYUN_TOKEN).
+# Depo herkese açık: APK, görüntüler ve kayıt yalnızca .github/scripts/sifre.pem ile şifrelenmiş olarak saklanır.
+name: Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      api:
+        description: Sanal telefonun Android API sürümü
+        default: "34"
+
+env:
+  GODOT: 4.8-stable
+  GODOT_KLASOR: 4.8.stable
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ci
+          persist-credentials: false
+      - name: Oyun kodunu gizli depodan al
+        uses: actions/checkout@v4
+        with:
+          repository: yavuzscvk-source/last-hold
+          ref: main
+          path: oyun
+          token: ${{ secrets.OYUN_TOKEN }}
+          persist-credentials: false
+
+      - name: Godot ve Android şablonu
+        run: |
+          U=https://github.com/godotengine/godot/releases/download/$GODOT; M="Godot_v${GODOT}_linux.x86_64.zip"; S="Godot_v${GODOT}_export_templates.tpz"; cd "$RUNNER_TEMP"
+          curl -fsSL --retry 4 -O "$U/$M" & curl -fsSL --retry 4 -O "$U/$S" & curl -fsSL --retry 4 -O "$U/SHA512-SUMS.txt" & wait
+          grep -E " ($M|$S)\$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$M"; mv "Godot_v${GODOT}_linux.x86_64" godot; T="$HOME/.local/share/godot/export_templates/$GODOT_KLASOR"; mkdir -p "$T"
+          unzip -q -j "$S" templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$T"; rm "$S" "$M"
+          mkdir -p ~/.config/godot; printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME_17_X64" > ~/.config/godot/editor_settings-4.8.tres
+
+      - name: Testler ve APK
+        working-directory: oyun
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/ci/test.keystore"; G="$RUNNER_TEMP/godot"
+          sed -i 's/^version\/code=.*/version\/code=${{ github.run_number }}/' export_presets.cfg
+          "$G" --headless --path . --import >/dev/null 2>&1
+          "$G" --headless --path . -s tests/run_tests.gd
+          "$G" --headless --path . --export-release Android "$RUNNER_TEMP/LastHold-telefon.apk" 2>&1 | grep -aE 'ERROR|find|requires' || true
+          sed -i 's/^architectures\/x86_64=false/architectures\/x86_64=true/; s/^architectures\/arm64-v8a=true/architectures\/arm64-v8a=false/' export_presets.cfg
+          "$G" --headless --path . --export-release Android "$RUNNER_TEMP/LastHold.apk" 2>&1 | grep -aE 'ERROR|find|requires' || true
+          ls -la "$RUNNER_TEMP"/*.apk; B=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1); "$B/aapt" dump badging "$RUNNER_TEMP/LastHold-telefon.apk" | grep -E '^package|sdkVersion|targetSdk|native-code|uses-permission'
+
+      - name: Sanal telefon
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin"; I="system-images;android-${{ inputs.api }};google_apis;x86_64"
+          yes | "$SM/sdkmanager" --install emulator platform-tools "$I" >/dev/null 2>&1; echo no | "$SM/avdmanager" create avd -n tel -k "$I" -d pixel_6 --force >/dev/null
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; nohup "$ANDROID_HOME/emulator/emulator" -avd tel -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 -cores 4 > "$RUNNER_TEMP/emu.txt" 2>&1 &
+
+      - name: Oyna
+        timeout-minutes: 15
+        run: ci/.github/scripts/android_dene.sh
+
+      - name: Şifrele
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/cikti" son; cp "$RUNNER_TEMP/emu.txt" "$RUNNER_TEMP/cikti/" || true; C=ci/.github/scripts/sifre.pem
+          tar cz -C "$RUNNER_TEMP" cikti | openssl cms -encrypt -aes256 -binary -stream -outform DER -out son/cikti.cms $C
+          [ -f "$RUNNER_TEMP/LastHold-telefon.apk" ] && openssl cms -encrypt -aes256 -binary -stream -outform DER -in "$RUNNER_TEMP/LastHold-telefon.apk" -out son/apk.cms $C || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: son/*.cms
+          retention-days: 5

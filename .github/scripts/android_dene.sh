@@ -5,7 +5,7 @@ ok(){ if eval "$2"; then echo "  ok    $1"; else echo "  FAIL  $1"; kotu=$((kotu
 canli(){ adb shell pidof $K >/dev/null 2>&1; }
 foto(){ adb exec-out screencap -p > "$D/$1.png" 2>/dev/null; }
 bekle(){ for i in $(seq "$2"); do adb logcat -d -s godot:V Godot:V | grep -q "$1" && return 0; canli || return 1; sleep 2; done; return 1; }
-adb wait-for-device; for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
+timeout 120 adb wait-for-device || { echo "FAIL sanal telefon açılmadı"; tail -20 "$RUNNER_TEMP/emu.txt"; exit 1; }; for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
 adb shell wm size 480x1040; adb shell wm density 200; adb shell settings put global window_animation_scale 0; adb logcat -c
 ok "kuruldu" 'adb install -r -g "$RUNNER_TEMP/LastHold.apk" | grep -q Success'
 adb shell am start -W -n $K/com.godot.game.GodotApp >/dev/null 2>&1 || adb shell monkey -p $K -c android.intent.category.LAUNCHER 1 >/dev/null

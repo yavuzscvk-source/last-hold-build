@@ -9,10 +9,10 @@ bekle(){ local n0=$3; for i in $(seq "$2"); do [ "$(say "$1")" -gt "${n0:-0}" ] 
 kareler(){ bekle "LH kare" 60 "$(say 'LH kare')"; bekle "LH kare" 60 "$(say 'LH kare')"; }                                                  # iki kez daha çizsin
 foto(){ kareler; adb exec-out screencap -p > "$D/$1.png" 2>/dev/null; local s; s=$(stat -c %s "$D/$1.png"); ok "görüntü $1 ($((s/1024)) KB)" "[ $s -gt 90000 ]"; }
 timeout 120 adb wait-for-device || { echo "FAIL sanal telefon açılmadı"; tail -20 "$RUNNER_TEMP/emu.txt"; exit 1; }; for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
-adb shell wm size 360x780; adb shell wm density 160; adb shell settings put global window_animation_scale 0; adb shell settings put secure immersive_mode_confirmations confirmed; adb shell settings put global hide_error_dialogs 1; adb logcat -G 8M; adb logcat -c
+adb shell wm size 360x780; adb shell wm density 160; adb shell settings put global window_animation_scale 0; adb shell settings put secure immersive_mode_confirmations confirmed; adb shell settings put global hide_error_dialogs 1; sleep 12; adb logcat -G 8M; adb logcat -c          # the new screen size first settles, otherwise Android starts the app twice
 A="$K/com.godot.game.GodotAppLauncher"; basla(){ adb shell am start -n $A --esa command_line_params "--,--grade=0" 2>&1 | grep -i error; }
 ok "kuruldu" 'adb install -r -g "$RUNNER_TEMP/LastHold.apk" | grep -q Success'
-t=$(date +%s); basla; sleep 8; ok "açıldı ve çiziyor" 'bekle "LH kare" 140'; echo "        ilk kareler $(( $(date +%s)-t )) sn"; foto 1_acilis
+t=$(date +%s); basla; sleep 12; canli || { basla; sleep 12; }; ok "açıldı ve çiziyor" 'bekle "LH kare" 140'; echo "        ilk kareler $(( $(date +%s)-t )) sn"; foto 1_acilis
 adb shell input tap 262 580; ok "dokununca yürüyüş" 'bekle "LH kip WALK" 60'; foto 2_yuruyus
 z(){ adb logcat -d -s godot:V | grep 'LH kare' | tail -1 | sed 's/.* z \([-0-9.]*\),.*/\1/'; }
 z0=$(z); adb shell input motionevent DOWN 90 600; for y in 570 540 510 480; do adb shell input motionevent MOVE 90 $y; done; sleep 12; z1=$(z); foto 3_yurudu

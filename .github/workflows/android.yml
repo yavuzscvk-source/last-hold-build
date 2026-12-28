@@ -9,7 +9,7 @@ on:
         description: Sanal telefonun Android API sürümü
         default: "34"
       ekran:
-        description: Yazılımla çizim (lavapipe ya da swiftshader_indirect)
+        description: Yazılımla çizim (lavapipe ya da swiftshader_indirect; ikincisi çok yavaş)
         default: lavapipe
 
 env:

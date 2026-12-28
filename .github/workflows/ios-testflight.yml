@@ -42,9 +42,14 @@ jobs:
       - name: Godot ve iOS şablonu
         run: |
           U=https://github.com/godotengine/godot/releases/download/$GODOT
-          curl -fsSL -o "$RUNNER_TEMP/g.zip" "$U/Godot_v${GODOT}_macos.universal.zip"
+          M="Godot_v${GODOT}_macos.$(uname -m).zip"          # arm64 ya da x86_64
+          S="Godot_v${GODOT}_export_templates.tpz"
+          curl -fsSL --retry 4 -o "$RUNNER_TEMP/g.zip" "$U/$M"
+          curl -fsSL --retry 4 -o "$RUNNER_TEMP/t.tpz" "$U/$S"
+          curl -fsSL --retry 4 -o "$RUNNER_TEMP/s.txt" "$U/SHA512-SUMS.txt"
+          test "$(shasum -a 512 "$RUNNER_TEMP/g.zip" | cut -d' ' -f1)" = "$(awk -v f="$M" '$2 == f {print $1}' "$RUNNER_TEMP/s.txt")"
+          test "$(shasum -a 512 "$RUNNER_TEMP/t.tpz" | cut -d' ' -f1)" = "$(awk -v f="$S" '$2 == f {print $1}' "$RUNNER_TEMP/s.txt")"
           unzip -q "$RUNNER_TEMP/g.zip" -d "$RUNNER_TEMP"
-          curl -fsSL -o "$RUNNER_TEMP/t.tpz" "$U/Godot_v${GODOT}_export_templates.tpz"
           T="$HOME/Library/Application Support/Godot/export_templates/$GODOT_KLASOR"
           mkdir -p "$T"
           unzip -q -j "$RUNNER_TEMP/t.tpz" templates/ios.zip templates/version.txt -d "$T"

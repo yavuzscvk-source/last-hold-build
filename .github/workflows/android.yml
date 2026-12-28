@@ -8,6 +8,9 @@ on:
       api:
         description: Sanal telefonun Android API sürümü
         default: "34"
+      ekran:
+        description: Yazılımla çizim (lavapipe ya da swiftshader_indirect)
+        default: lavapipe
 
 env:
   GODOT: 4.8-stable
@@ -62,12 +65,12 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           SM="$ANDROID_HOME/cmdline-tools/latest/bin"; I="system-images;android-${{ inputs.api }};google_apis;x86_64"
-          mkdir -p "$ANDROID_AVD_HOME"; (yes || true) | "$SM/sdkmanager" --install emulator platform-tools "$I" 2>&1 | tail -2 || true; echo no | "$SM/avdmanager" create avd -n tel -k "$I" -d pixel_6 --force | tail -2; "$ANDROID_HOME/emulator/emulator" -list-avds
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; nohup "$ANDROID_HOME/emulator/emulator" -avd tel -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 -cores 4 > "$RUNNER_TEMP/emu.txt" 2>&1 &
+          mkdir -p "$ANDROID_AVD_HOME"; (yes || true) | "$SM/sdkmanager" --install emulator platform-tools "$I" 2>&1 | tail -c 80 || true; echo no | "$SM/avdmanager" create avd -n tel -k "$I" -d pixel_6 --force | tail -2; "$ANDROID_HOME/emulator/emulator" -list-avds
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; nohup "$ANDROID_HOME/emulator/emulator" -avd tel -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${{ inputs.ekran }}" -memory 6144 -cores 4 > "$RUNNER_TEMP/emu.txt" 2>&1 &
           sleep 30; tail -8 "$RUNNER_TEMP/emu.txt"
 
       - name: Oyna
-        timeout-minutes: 15
+        timeout-minutes: 28
         run: ci/.github/scripts/android_dene.sh
 
       - name: Şifrele

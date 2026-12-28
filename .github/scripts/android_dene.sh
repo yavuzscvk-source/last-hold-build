@@ -15,8 +15,8 @@ ok "kuruldu" 'adb install -r -g "$RUNNER_TEMP/LastHold.apk" | grep -q Success'
 t=$(date +%s); basla; sleep 12; canli || { basla; sleep 12; }; ok "açıldı ve çiziyor" 'bekle "LH kare" 140'; echo "        ilk kareler $(( $(date +%s)-t )) sn"; foto 1_acilis
 adb shell input tap 262 580; ok "dokununca yürüyüş" 'bekle "LH kip WALK" 60'; foto 2_yuruyus
 z(){ adb logcat -d -s godot:V | grep 'LH kare' | tail -1 | sed 's/.* z \([-0-9.]*\),.*/\1/'; }
-z0=$(z); adb shell input motionevent DOWN 90 600; for y in 570 540 510 480; do adb shell input motionevent MOVE 90 $y; done; sleep 12; z1=$(z); foto 3_yurudu
-ok "yürüyor ($z0 m -> $z1 m)" 'awk -v a="$z0" -v b="$z1" "BEGIN{exit !(a-b>2)}"'
+z0=$(z); adb shell input motionevent DOWN 90 600; for y in 570 540 510 480; do adb shell input motionevent MOVE 90 $y; done; for i in $(seq 20); do sleep 2; z1=$(z); awk -v a="$z0" -v b="$z1" 'BEGIN{exit !(a-b>4)}' && break; done; foto 3_yurudu          # the virtual phone draws 7 pictures a second: wait for the walk, not for the clock
+ok "yürüyor ($z0 m -> $z1 m)" 'awk -v a="$z0" -v b="$z1" "BEGIN{exit !(a-b>4)}"'
 ok "buza varınca tırmanış" 'bekle "LH kip CLIMB" 60'; adb shell input motionevent UP 90 480; kareler; foto 3b_tirmanis
 for i in 1 2 3; do adb shell input motionevent DOWN 270 420; sleep 2; adb shell input motionevent UP 270 420; sleep 2; done; kareler; foto 3c_vurus
 ok "kazma vuruyor" '[ "$(adb logcat -d -s godot:V | grep "LH kare" | tail -1 | sed "s/.*vurus //" | tr -d "\r")" -gt 0 ]'

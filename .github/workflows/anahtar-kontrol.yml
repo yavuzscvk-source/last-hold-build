@@ -1,0 +1,21 @@
+# 20 saniyede anahtarları dener; değerleri yazdırmaz, hiçbir şey yüklemez.
+name: Anahtar kontrolü
+on: workflow_dispatch
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          P8: ${{ secrets.APPSTORE_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PAKET: com.yavuzscvk.lasthold
+        run: node .github/scripts/anahtar.mjs
